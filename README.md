@@ -116,7 +116,8 @@ readable message.
 | `list_models` | Configured models and their capabilities, the default model, and backends that are not configured (with the variable that enables them) | none |
 
 Not every option works on every model; unsupported options are rejected with a message that
-names what the model does support.
+names what the model does support. Two options are accepted by the tools but not supported by
+any current model: `enhance_prompt` (Veo 2 only) and the `style` reference type.
 
 ## Backend comparison
 
@@ -126,14 +127,15 @@ names what the model does support.
 |---|---|---|
 | Durations | 3–15 s | 4, 6 or 8 s |
 | Resolutions | 360p, 720p, 1080p, 4k (1080p and 4k are upscaled) | 720p, 1080p (+4k on the standard model) |
-| Videos per request | see `list_models` | up to 4 |
+| Videos per request | 1 | up to 4 |
 | Negative prompt | no (describe what to avoid in the prompt) | yes |
-| Seed | see `list_models` | yes |
-| Reference images | up to 6 | asset images (8 s only, not on lite) |
+| Seed | no | yes |
+| Reference images | up to 6 | up to 3 asset images (8 s only, not on lite) |
 | First/last frame | yes (3–10 s) | yes |
-| Extension | yes, up to 30 s total | yes |
+| Extension | yes, 3–10 s per call, up to 30 s total | yes, adds 7 s per call |
 | Editing | yes, conversational | no |
-| Audio | always included | see `list_models` |
+| Audio | always included | on by default, can be turned off (`generate_audio`) |
+| Person generation control | no | yes |
 
 ## Development
 
