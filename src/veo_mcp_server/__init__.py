@@ -1,2 +1,1 @@
-def hello() -> str:
-    return "Hello from veo-mcp-server!"
+"""MCP server for Google video generation (Gemini Omni Flash and Veo 3.1 on Vertex AI)."""
