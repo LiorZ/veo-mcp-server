@@ -210,7 +210,11 @@ class OmniBackend:
         if client is None:
             from google import genai
 
-            client = genai.Client(api_key=settings.api_key)
+            # gemini-omni-1.2-flash is served on v1beta only; the SDK's default
+            # (v1) answers 404 "model not found".
+            client = genai.Client(
+                api_key=settings.api_key, http_options={"api_version": "v1beta"}
+            )
         self._client = client
 
     # ------------------------------------------------------------------ public
