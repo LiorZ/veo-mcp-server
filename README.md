@@ -3,65 +3,70 @@
 
 # Veo MCP Server
 
-**MCP server for Google Veo video generation capabilities**
+**MCP server for Google video generation: Gemini Omni Flash and Veo 3.1 on Vertex AI**
 
 <video src="assets/video_0.mp4" width="100%" autoplay loop muted playsinline></video>
 
 </div>
 
-This server exposes Veo's text-to-video, image-to-video, video extension, and styled video generation as MCP tools.
+This server exposes Google video generation as MCP tools: text-to-video, image-to-video,
+first/last-frame interpolation, reference-image generation, video extension and video editing.
 
-## Features
+Veo on the Gemini API has been shut down, so this server no longer uses it. It now
+talks to two backends, and both can be active at the same time:
 
-- **Text-to-Video**: Generate videos from text prompts
-- **Image-to-Video**: Animate static images with optional frame interpolation
-- **Video Extension**: Extend existing videos (Veo 3.1)
-- **Styled Generation**: Use reference images for consistent style/characters (Veo 3.1)
-- **Multiple Models**: Support for Veo 3.1, 3.0, and 2.0 models
+- **`omni`**: Gemini Omni Flash (`gemini-omni-1.2-flash`) through the Gemini API, with a Gemini API key.
+- **`vertex`**: Veo 3.1 GA on Vertex AI (`veo-3.1-generate-001`, `veo-3.1-fast-generate-001`,
+  `veo-3.1-lite-generate-001`), with a Google Cloud project.
+
+Generated videos are saved as local MP4 files.
 
 ## Installation
 
 ```bash
-# Clone the repository
 git clone <repository-url>
 cd veo-mcp-server
-
-# Install with uv
-uv pip install -e .
-
-# Or install development dependencies
-uv pip install -e ".[dev]"
+uv sync
 ```
+
+`uv sync` installs the package and the dev dependency group (pytest), so `uv run pytest` works straight away.
 
 ## Configuration
 
-### Environment Variables
+Configure at least one backend. If both are configured, `VEO_BACKEND` picks the default; otherwise `omni` comes first.
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `GOOGLE_API_KEY` | Google API key for Gemini Developer API | None (uses default auth) |
-| `VEO_OUTPUT_DIR` | Directory for generated videos | `./generated_videos` |
+| Variable | Backend | Description | Default |
+|----------|---------|-------------|---------|
+| `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) | omni | Gemini API key; enables the `omni` backend | none |
+| `GOOGLE_CLOUD_PROJECT` | vertex | Google Cloud project id; enables the `vertex` backend | none |
+| `GOOGLE_CLOUD_LOCATION` | vertex | Vertex AI region | `us-central1` |
+| `VEO_OUTPUT_GCS_URI` | vertex | Optional `gs://` prefix where Vertex writes its outputs | none |
+| `VEO_BACKEND` | both | Default backend when both are configured: `omni` or `vertex` | first configured |
+| `VEO_OUTPUT_DIR` | both | Directory for generated videos | `./generated_videos` |
+| `VEO_TIMEOUT_SECONDS` | both | Give up on a generation after this many seconds | `600` |
+| `VEO_POLL_INTERVAL_SECONDS` | both | How often to check a running generation | `10` |
 
-### Claude Desktop Configuration
+**Vertex AI notes**: authentication uses Application Default Credentials, so run
+`gcloud auth application-default login` (or use a service account) and enable the Vertex AI API
+in the project. Veo is only available in `us-central1`.
 
-Add to your Claude Desktop configuration file:
+### Claude Desktop
 
-**macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
-**Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
+Add the server to your Claude Desktop configuration file:
+
+- **macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
+- **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
+
+Gemini Omni Flash:
 
 ```json
 {
   "mcpServers": {
     "veo": {
       "command": "uv",
-      "args": [
-        "--directory",
-        "/path/to/veo-mcp-server",
-        "run",
-        "veo-mcp-server"
-      ],
+      "args": ["--directory", "/path/to/veo-mcp-server", "run", "veo-mcp-server"],
       "env": {
-        "GOOGLE_API_KEY": "your-api-key-here",
+        "GEMINI_API_KEY": "your-api-key",
         "VEO_OUTPUT_DIR": "/path/to/output/directory"
       }
     }
@@ -69,143 +74,91 @@ Add to your Claude Desktop configuration file:
 }
 ```
 
-## Available Tools
+Veo 3.1 on Vertex AI (after `gcloud auth application-default login`):
 
-### generate_video
-
-Generate video from a text prompt.
-
-**Parameters:**
-- `prompt` (required): Text description of the video
-- `model`: Veo model to use (default: `veo-3.1-generate-preview`)
-- `aspect_ratio`: "16:9" or "9:16" (default: "16:9")
-- `duration_seconds`: "4", "6", or "8" (default: "8")
-- `resolution`: "720p" or "1080p" (default: "720p")
-- `negative_prompt`: Elements to exclude
-- `number_of_videos`: Number of videos to generate 1-4 (default: 1)
-
-**Example:**
-```
-Generate a video of a sunset over the ocean with birds flying
+```json
+{
+  "mcpServers": {
+    "veo": {
+      "command": "uv",
+      "args": ["--directory", "/path/to/veo-mcp-server", "run", "veo-mcp-server"],
+      "env": {
+        "GOOGLE_CLOUD_PROJECT": "your-project-id",
+        "GOOGLE_CLOUD_LOCATION": "us-central1",
+        "VEO_OUTPUT_DIR": "/path/to/output/directory"
+      }
+    }
+  }
+}
 ```
 
-### animate_image
+Set both `GEMINI_API_KEY` and `GOOGLE_CLOUD_PROJECT` (plus `VEO_BACKEND` if you want `vertex` to be the default) to use both backends.
 
-Animate a static image into video.
+## Tools
 
-**Parameters:**
-- `prompt` (required): Description of the animation
-- `image_path` (required): Path to the source image
-- `model`: Veo model to use
-- `aspect_ratio`: Video aspect ratio
-- `duration_seconds`: Video duration
-- `resolution`: Video resolution
-- `negative_prompt`: Elements to exclude
-- `last_frame_path`: Optional path for final frame interpolation
+Every generating tool accepts an optional `model` and an optional `backend`. If `model` is given,
+the backend that owns it is used; otherwise `backend` (or the default backend) with its default
+model. A `model` that does not belong to the given `backend` is an error.
 
-**Example:**
-```
-Animate /path/to/image.jpg with the prompt "The character waves and smiles"
-```
+Each generating tool returns one entry per video with `path`, `model`, `backend`,
+`duration_seconds` and `source_id`. Pass `source_id` to `extend_video_clip` or `edit_video`
+**on the same backend** to keep working on that video. Progress (elapsed seconds and a status
+message) is reported while a generation runs. Failures come back as MCP tool errors with a
+readable message.
 
-### extend_video_clip
+| Tool | Purpose | Parameters |
+|------|---------|------------|
+| `generate_video` | Text-to-video | `prompt` (required), `model`, `backend`, `aspect_ratio` (`16:9`, `9:16`), `duration_seconds`, `resolution` (`360p`, `720p`, `1080p`, `4k`), `negative_prompt`, `number_of_videos`, `seed`, `person_generation` (`allow_all`, `allow_adult`, `dont_allow`), `generate_audio`, `enhance_prompt` |
+| `animate_image` | Image-to-video, optionally interpolating to a last frame | `prompt`, `image_path` (required), `last_frame_path`, plus the `generate_video` options |
+| `generate_video_with_style` | Generation guided by reference images | `prompt`, `reference_image_paths` (required), `reference_types` (`asset` or `style` per image; defaults to `asset`), plus the `generate_video` options |
+| `extend_video_clip` | Continue an existing video | `prompt`, exactly one of `source_id` / `video_path`, `model`, `backend`, `duration_seconds`, `resolution` |
+| `edit_video` | Change an existing video by instruction (Omni only) | `prompt`, exactly one of `source_id` / `video_path`, `model`, `backend`, `resolution` |
+| `list_models` | Configured models and their capabilities, the default model, and backends that are not configured (with the variable that enables them) | none |
 
-Extend an existing video (Veo 3.1 only).
+Not every option works on every model; unsupported options are rejected with a message that
+names what the model does support.
 
-**Parameters:**
-- `prompt` (required): Description for the extension
-- `video_path` (required): Path to the source video
-- `model`: Veo model to use (default: `veo-3.1-generate-preview`)
-- `resolution`: Video resolution
+## Backend comparison
 
-**Example:**
-```
-Extend /path/to/video.mp4 with "The scene continues as the sun rises"
-```
+`list_models` is the authoritative source at runtime; this table is a summary.
 
-### generate_video_with_style
-
-Generate video using reference images for style consistency (Veo 3.1 only).
-
-**Parameters:**
-- `prompt` (required): Video description
-- `reference_image_paths` (required): List of 1-3 image paths
-- `reference_types`: List of "asset" or "style" for each reference
-- `model`: Veo model to use
-- `aspect_ratio`: Video aspect ratio
-- `duration_seconds`: Video duration
-- `resolution`: Video resolution
-- `negative_prompt`: Elements to exclude
-
-**Example:**
-```
-Generate video with reference images ["/char.jpg", "/style.jpg"]
-and types ["asset", "style"] with prompt "The character walks through the forest"
-```
-
-### list_veo_models
-
-List all available Veo models and their capabilities.
-
-**Example:**
-```
-List available Veo models
-```
-
-## Available Models
-
-| Model | ID | Features |
-|-------|----|----|
-| Veo 3.1 Preview | `veo-3.1-generate-preview` | All features including reference images and video extension |
-| Veo 3.1 Fast | `veo-3.1-fast-generate-preview` | Speed-optimized Veo 3.1 |
-| Veo 3.0 | `veo-3.0-generate-001` | Stable with native audio |
-| Veo 3.0 Fast | `veo-3.0-fast-generate-001` | Fast stable version |
-| Veo 2.0 | `veo-2.0-generate-001` | Basic video generation |
+| | Omni (`gemini-omni-1.2-flash`) | Vertex Veo 3.1 |
+|---|---|---|
+| Durations | 3–15 s | 4, 6 or 8 s |
+| Resolutions | 360p, 720p, 1080p, 4k (1080p and 4k are upscaled) | 720p, 1080p (+4k on the standard model) |
+| Videos per request | see `list_models` | up to 4 |
+| Negative prompt | no (describe what to avoid in the prompt) | yes |
+| Seed | see `list_models` | yes |
+| Reference images | up to 6 | asset images (8 s only, not on lite) |
+| First/last frame | yes (3–10 s) | yes |
+| Extension | yes, up to 30 s total | yes |
+| Editing | yes, conversational | no |
+| Audio | always included | see `list_models` |
 
 ## Development
 
-### Running Tests
-
 ```bash
-# Run all tests
+uv sync
 uv run pytest
-
-# Run specific test file
-uv run pytest tests/test_models.py
-
-# Run with coverage
-uv run pytest --cov=veo_mcp_server
 ```
 
-### Project Structure
+### Project structure
 
 ```
 veo-mcp-server/
 ├── src/
 │   └── veo_mcp_server/
-│       ├── __init__.py
-│       ├── server.py      # MCP tools and entry point
-│       ├── core.py        # Business logic
-│       └── models.py      # Data models and enums
+│       ├── server.py          # MCP tools, backend/model resolution, entry point
+│       ├── models.py          # Enums, ModelSpec, requests/results, errors, validation
+│       └── backends/
+│           ├── __init__.py    # Backend registry (create_configured_backends)
+│           ├── base.py        # Settings, VideoBackend protocol, helpers
+│           ├── omni.py        # Gemini Omni Flash (Gemini API)
+│           └── vertex.py      # Veo 3.1 on Vertex AI
 ├── tests/
-│   ├── test_models.py
-│   └── test_core.py
-├── docs/
-│   └── implementation-plan.md
+├── assets/
 └── pyproject.toml
 ```
-
-## API Reference
-
-For detailed API documentation, see [Google's Veo documentation](https://ai.google.dev/gemini-api/docs/video).
-
-### Generation Time
-
-Video generation typically takes 11 seconds to 6 minutes depending on complexity and server load. Progress is reported during generation.
-
-### Video Storage
-
-Generated videos are stored on Google's servers for 2 days, after which they are automatically removed. Make sure to download generated videos promptly.
 
 ## License
 
